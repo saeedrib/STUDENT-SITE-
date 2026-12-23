@@ -158,3 +158,45 @@ test("Department posts, replies, and group chat enforce schema and ownership", a
   // Deleting someone else's message fails
   await assertFails(stuA.collection("dept_chat").doc("msg_1").delete());
 });
+
+test("Only admin can publish app_config/latest with HTTPS URL and signed-in students can read it", async () => {
+  const admDb = adminContext().firestore();
+  const stuDb = studentContext(STUDENT_A_UID, "studentA@example.com").firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 1000);
+
+  const payload = {
+    latestVersionCode: 9,
+    latestVersionName: "9.0",
+    downloadUrl: "https://github.com/saeedrib/STUDENT-SITE-/releases/latest",
+    releaseNotes: "Bug fixes and speed improvements",
+    forceUpdate: false,
+    updatedAt: now,
+  };
+
+  // Unauthenticated cannot read or write
+  await assertFails(unauthDb.collection("app_config").doc("latest").get());
+  await assertFails(unauthDb.collection("app_config").doc("latest").set(payload));
+
+  // Regular student cannot write or list
+  await assertFails(stuDb.collection("app_config").doc("latest").set(payload));
+  await assertFails(stuDb.collection("app_config").get());
+
+  // Admin cannot publish non-HTTPS link
+  await assertFails(
+    admDb.collection("app_config").doc("latest").set({
+      ...payload,
+      downloadUrl: "http://example.com/app.apk",
+    })
+  );
+
+  // Admin can publish valid HTTPS update config
+  await assertSucceeds(admDb.collection("app_config").doc("latest").set(payload));
+
+  // Signed-in student can read app_config/latest
+  await assertSucceeds(stuDb.collection("app_config").doc("latest").get());
+
+  // Nobody can delete app_config/latest
+  await assertFails(admDb.collection("app_config").doc("latest").delete());
+});
+

@@ -67,6 +67,7 @@ import com.example.data.model.RegFormatEngine
 import com.example.data.model.RegNumberUtils
 import com.example.data.model.RegVerificationResult
 import com.example.data.model.UiState
+import com.example.ui.components.AppUpdateAvailableDialog
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.DepartmentLoungeScreen
 import com.example.ui.screens.MarketplaceScreen
@@ -319,14 +320,17 @@ private fun AuthenticatedPortalApp(
     val adminPatternsState by viewModel.adminPatternsState.collectAsStateWithLifecycle()
     val myWithdrawalsState by viewModel.myWithdrawalRequestsState.collectAsStateWithLifecycle()
     val adminWithdrawalsState by viewModel.adminWithdrawalRequestsState.collectAsStateWithLifecycle()
+    val appUpdateInfoState by viewModel.appUpdateInfoState.collectAsStateWithLifecycle()
 
     val activeDepartments = (departmentsState as? UiState.Success)?.data.orEmpty()
     val myWithdrawals = (myWithdrawalsState as? UiState.Success)?.data.orEmpty()
+    val appUpdateInfo = (appUpdateInfoState as? UiState.Success)?.data
 
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
     var loungeInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var showPortalAuthOverlay by rememberSaveable { mutableStateOf(false) }
     var showAdminOverlay by rememberSaveable { mutableStateOf(false) }
+    var dismissedUpdateVersion by rememberSaveable { mutableStateOf(0L) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(pendingRegistration) {
@@ -494,6 +498,10 @@ private fun AuthenticatedPortalApp(
                     withdrawalsState = adminWithdrawalsState,
                     onUpdateWithdrawalStatus = { reqId, status, note ->
                         viewModel.updateWithdrawalStatus(reqId, status, note)
+                    },
+                    appUpdateInfo = appUpdateInfo,
+                    onPublishAppUpdate = { code, name, url, notes, force ->
+                        viewModel.publishAppUpdate(code, name, url, notes, force)
                     },
                 )
             }
@@ -672,12 +680,28 @@ private fun AuthenticatedPortalApp(
                                 onSubmitWithdrawal = { bank, acctNum, acctName, stars, onDone ->
                                     viewModel.submitWithdrawalRequest(bank, acctNum, acctName, stars, onDone)
                                 },
+                                appUpdateInfo = appUpdateInfo,
+                                onOpenUpdatePrompt = { dismissedUpdateVersion = 0L },
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    val pendingUpdate = appUpdateInfo
+    val shouldShowUpdateDialog = pendingUpdate != null &&
+        !showAdminOverlay &&
+        pendingUpdate.latestVersionCode > BuildConfig.VERSION_CODE.toLong() &&
+        pendingUpdate.downloadUrl.startsWith("https://", ignoreCase = true) &&
+        (pendingUpdate.forceUpdate || dismissedUpdateVersion < pendingUpdate.latestVersionCode)
+
+    if (shouldShowUpdateDialog && pendingUpdate != null) {
+        AppUpdateAvailableDialog(
+            updateInfo = pendingUpdate,
+            onDismiss = { dismissedUpdateVersion = pendingUpdate.latestVersionCode },
+        )
     }
 }
 

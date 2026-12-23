@@ -80,12 +80,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AccountStatus
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.StudentRecord
 import com.example.data.model.WithdrawalRequest
 import com.example.ui.components.BlueVerifiedBadge
 import com.example.ui.components.CreatorMonetizationCard
 import com.example.ui.components.IdCardExporter
 import com.example.ui.components.PortalImageUtils
+import com.example.ui.components.ProfileAppVersionCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.CrimsonFake
 import com.example.ui.theme.EmeraldSoft
@@ -115,6 +117,8 @@ fun StudentProfileScreen(
     onSignOutGoogle: () -> Unit,
     myWithdrawals: List<WithdrawalRequest> = emptyList(),
     onSubmitWithdrawal: (bankName: String, accountNumber: String, accountName: String, starsAmount: Long, onDone: () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    appUpdateInfo: AppUpdateInfo? = null,
+    onOpenUpdatePrompt: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -461,6 +465,11 @@ fun StudentProfileScreen(
                     Text("Switch / Sign Out Student Reg")
                 }
             }
+
+            ProfileAppVersionCard(
+                updateInfo = appUpdateInfo,
+                onOpenUpdateDialog = onOpenUpdatePrompt,
+            )
 
             OutlinedButton(
                 onClick = onSignOutGoogle,

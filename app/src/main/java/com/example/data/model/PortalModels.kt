@@ -618,3 +618,23 @@ object VerifiedBadgeRules {
     fun starsToNaira(stars: Long): Long = stars.coerceAtLeast(0L) * NAIRA_PER_STAR
 }
 
+@Keep
+@IgnoreExtraProperties
+data class AppUpdateInfo(
+    @DocumentId val id: String = "",
+    val latestVersionCode: Long = 0L,
+    val latestVersionName: String = "",
+    val downloadUrl: String = "",
+    val releaseNotes: String = "",
+    val forceUpdate: Boolean = false,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+object AppUpdateDefaults {
+    const val DEFAULT_DIRECT_APK_URL =
+        "https://github.com/saeedrib/STUDENT-SITE-/releases/download/latest-apk/Student-Site.apk"
+    const val DEFAULT_RELEASE_URL =
+        "https://github.com/saeedrib/STUDENT-SITE-/releases/latest"
+}
+
+

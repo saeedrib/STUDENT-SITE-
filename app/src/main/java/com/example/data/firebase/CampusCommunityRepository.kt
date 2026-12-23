@@ -1,5 +1,6 @@
 package com.example.data.firebase
 
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.DmConversation
 import com.example.data.model.DmMessage
 import com.example.data.model.ItemCondition
@@ -745,6 +746,56 @@ class CampusCommunityRepository(
         throw e
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.UPDATE, "withdrawal_requests/$reqId")
+        Result.failure(e)
+    }
+
+    // --- IN-APP UPDATE NOTIFICATION CONFIG (app_config/latest) ---
+
+    fun observeAppUpdateInfo(): Flow<AppUpdateInfo?> = flow {
+        val uid = requireUid()
+        emitAll(
+            db.collection("app_config")
+                .document("latest")
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(AppUpdateInfo::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { e ->
+                    handleStreamErr(e, uid, OperationType.GET, "app_config/latest")
+                    throw e
+                },
+        )
+    }
+
+    suspend fun publishAppUpdate(
+        latestVersionCode: Long,
+        latestVersionName: String,
+        downloadUrl: String,
+        releaseNotes: String,
+        forceUpdate: Boolean,
+    ): Result<Unit> = try {
+        requireUid()
+        val cleanUrl = downloadUrl.trim()
+        require(latestVersionCode >= 1L) { "Version code must be 1 or higher." }
+        require(latestVersionName.trim().length in 1..32) { "Enter a valid version name (e.g. 8.0 or 9.0)." }
+        require(cleanUrl.startsWith("https://", ignoreCase = true) && cleanUrl.length in 8..500) {
+            "Enter a valid HTTPS link (e.g. GitHub Releases URL)."
+        }
+        val payload = mapOf(
+            "latestVersionCode" to latestVersionCode,
+            "latestVersionName" to latestVersionName.trim().take(32),
+            "downloadUrl" to cleanUrl.take(500),
+            "releaseNotes" to releaseNotes.trim().take(600),
+            "forceUpdate" to forceUpdate,
+            "updatedAt" to FieldValue.serverTimestamp(),
+        )
+        db.collection("app_config").document("latest").set(payload).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "app_config/latest")
         Result.failure(e)
     }
 }

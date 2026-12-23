@@ -183,6 +183,20 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["departmentCode", "text", "senderUid", "senderName", "senderVerified", "published", "createdAt"]
+    },
+    "AppUpdateInfo": {
+      "title": "App Update Configuration",
+      "description": "Latest Student Site APK version metadata published by admin to notify existing users.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "forceUpdate": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "downloadUrl", "forceUpdate", "updatedAt"]
     }
   },
   "firestore": {
@@ -195,6 +209,7 @@
     "/announcements/{announcementId}": { "schema": { "$ref": "Announcement" }, "description": "Admin department updates." },
     "/dept_posts/{postId}": { "schema": { "$ref": "DeptPost" }, "description": "Student posts strictly scoped by departmentCode." },
     "/dept_posts/{postId}/replies/{replyId}": { "schema": { "$ref": "DeptReply" }, "description": "Replies under a department post." },
-    "/dept_chat/{messageId}": { "schema": { "$ref": "DeptChatMessage" }, "description": "Real-time group chat messages scoped by departmentCode." }
+    "/dept_chat/{messageId}": { "schema": { "$ref": "DeptChatMessage" }, "description": "Real-time group chat messages scoped by departmentCode." },
+    "/app_config/{docId}": { "schema": { "$ref": "AppUpdateInfo" }, "description": "Singleton latest APK update configuration (docId: latest)." }
   }
 }

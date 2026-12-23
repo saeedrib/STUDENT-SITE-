@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AccountStatus
 import com.example.data.model.Announcement
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.Department
 import com.example.data.model.RegPatternRule
 import com.example.data.model.RegistryEntry
@@ -81,6 +82,7 @@ import com.example.data.model.UiState
 import com.example.data.model.UpdateCategory
 import com.example.data.model.WithdrawalRequest
 import com.example.data.model.WithdrawalStatus
+import com.example.ui.components.AdminAppUpdateCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RegCodeChip
 import com.example.ui.components.RegistrationStatsChart
@@ -123,6 +125,8 @@ fun AdminDashboardScreen(
     onDeletePattern: (String) -> Unit,
     withdrawalsState: UiState<List<WithdrawalRequest>> = UiState.Loading,
     onUpdateWithdrawalStatus: (reqId: String, status: WithdrawalStatus, adminNote: String) -> Unit = { _, _, _ -> },
+    appUpdateInfo: AppUpdateInfo? = null,
+    onPublishAppUpdate: (versionCode: Long, versionName: String, downloadUrl: String, releaseNotes: String, forceUpdate: Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
     val departments = (departmentsState as? UiState.Success)?.data.orEmpty()
     val registry = (registryState as? UiState.Success)?.data.orEmpty()
@@ -613,6 +617,13 @@ fun AdminDashboardScreen(
                 }
 
                 3 -> {
+                    item {
+                        AdminAppUpdateCard(
+                            currentPublished = appUpdateInfo,
+                            isBusy = isBusy,
+                            onPublishUpdate = onPublishAppUpdate,
+                        )
+                    }
                     item {
                         Button(
                             onClick = {

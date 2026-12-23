@@ -7,6 +7,7 @@ import com.example.data.firebase.CampusCommunityRepository
 import com.example.data.firebase.PortalRepository
 import com.example.data.model.AccountStatus
 import com.example.data.model.Announcement
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.Department
 import com.example.data.model.DeptChatMessage
 import com.example.data.model.DeptPost
@@ -175,6 +176,9 @@ class PortalViewModel(
 
     val myWithdrawalRequestsState: StateFlow<UiState<List<WithdrawalRequest>>> =
         communityRepository.observeMyWithdrawalRequests(currentUserId).asUiState("my_withdrawals")
+
+    val appUpdateInfoState: StateFlow<UiState<AppUpdateInfo?>> =
+        communityRepository.observeAppUpdateInfo().asUiState("app_update_info")
 
     // Admin streams
     val adminDepartmentsState: StateFlow<UiState<List<Department>>> =
@@ -1108,6 +1112,34 @@ class PortalViewModel(
             communityRepository.updateWithdrawalStatus(reqId, status, adminNote)
                 .onSuccess { _feedback.value = PortalFeedback("Payout marked as ${status.label}.") }
                 .onFailure { _feedback.value = PortalFeedback(it.message ?: "Update failed.", isError = true) }
+        }
+    }
+
+    // --- In-App Update Notification Publisher ---
+
+    fun publishAppUpdate(
+        latestVersionCode: Long,
+        latestVersionName: String,
+        downloadUrl: String,
+        releaseNotes: String,
+        forceUpdate: Boolean,
+        onDone: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            communityRepository.publishAppUpdate(
+                latestVersionCode = latestVersionCode,
+                latestVersionName = latestVersionName,
+                downloadUrl = downloadUrl,
+                releaseNotes = releaseNotes,
+                forceUpdate = forceUpdate,
+            ).onSuccess {
+                _feedback.value = PortalFeedback("Update v$latestVersionName notice sent to all students!")
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = PortalFeedback(err.message ?: "Could not publish update notice.", isError = true)
+            }
+            _isBusy.value = false
         }
     }
 
