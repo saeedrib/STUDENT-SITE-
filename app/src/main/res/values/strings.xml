@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Student Site</string>
+    <string name="default_web_client_id" translatable="false">500090431955-idn00asjstk132slf9gbn11mn17c2tsg.apps.googleusercontent.com</string>
 </resources>
