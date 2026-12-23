@@ -71,3 +71,5 @@ jobs:
             Tap **Student-Site.apk** below to download and install Student Site directly on Android (no unzip needed).
           files: Student-Site.apk
           make_latest: true
+
+# Rebuild after adding the Firebase Android configuration.
