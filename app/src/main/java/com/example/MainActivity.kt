@@ -81,6 +81,7 @@ import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PortalViewModel
 import kotlinx.coroutines.launch
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -88,10 +89,23 @@ import com.google.firebase.firestore.FirebaseFirestore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StartupCrashGuard.install(applicationContext)
+        val firebaseInitError = try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                "FirebaseApp is not initialized. Verify app/google-services.json was included in this APK build."
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            "${t.javaClass.simpleName}: ${t.message.orEmpty()}"
+        }
         enableEdgeToEdge()
         setContent {
             StudentPortalTheme {
-                AppRoot()
+                AppRoot(startupFirebaseError = firebaseInitError)
             }
         }
     }
@@ -110,23 +124,61 @@ private data class PendingRegistration(
 )
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(startupFirebaseError: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var lastCrashTrace by remember { mutableStateOf(StartupCrashGuard.readLastCrash(context)) }
+
+    if (startupFirebaseError != null) {
+        StartupErrorRecoveryScreen(
+            title = "App Configuration Missing",
+            details = startupFirebaseError,
+            onRetry = {
+                StartupCrashGuard.clearLastCrash(context)
+                (context as? ComponentActivity)?.recreate()
+            },
+        )
+        return
+    }
+
+    if (lastCrashTrace != null) {
+        StartupErrorRecoveryScreen(
+            title = "Last Crash Details",
+            details = lastCrashTrace.orEmpty(),
+            onRetry = {
+                StartupCrashGuard.clearLastCrash(context)
+                lastCrashTrace = null
+            },
+        )
+        return
+    }
+
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val authInstance = remember {
+        runCatching { Firebase.auth }.getOrNull()
+    }
+    if (authInstance == null) {
+        StartupErrorRecoveryScreen(
+            title = "Firebase Auth Unavailable",
+            details = "Unable to initialize Firebase Auth. Ensure app/google-services.json matches com.aistudio.studentportal.kqzmtv.",
+            onRetry = { (context as? ComponentActivity)?.recreate() },
+        )
+        return
+    }
+
+    var currentUser by remember { mutableStateOf(authInstance.currentUser) }
     var guestVerificationResult by remember { mutableStateOf<RegVerificationResult>(RegVerificationResult.Idle) }
     var guestBusy by remember { mutableStateOf(false) }
     var guestErrorMessage by remember { mutableStateOf<String?>(null) }
     var pendingRegistration by remember { mutableStateOf<PendingRegistration?>(null) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(authInstance) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        authInstance.addAuthStateListener(listener)
+        onDispose { authInstance.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
