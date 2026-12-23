@@ -1,0 +1,6 @@
+{
+  "name": "Student Site",
+  "description": "Higher-education student portal with verified registration number lookup, department updates, exam notices, timetable, and admin management dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

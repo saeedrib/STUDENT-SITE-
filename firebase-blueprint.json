@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Private Google-authenticated account profile linking a Firebase user to a verified student record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "linkedRegKey": { "type": "string" },
+        "linkedRegNumber": { "type": "string" },
+        "studentFullName": { "type": "string" },
+        "departmentCode": { "type": "string" },
+        "level": { "type": "string" },
+        "institutionType": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "Admin Member",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "grantedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Official academic department managed by portal admins.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "faculty": { "type": "string" },
+        "institutionType": { "type": "string", "enum": ["University", "Polytechnic", "College of Education", "Monotechnic"] },
+        "regPrefix": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "faculty", "institutionType", "regPrefix", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RegistryEntry": {
+      "title": "Official Registration Number Entry",
+      "description": "Authoritative school registry entry used to verify exact Registration Numbers.",
+      "type": "object",
+      "properties": {
+        "regNumber": { "type": "string" },
+        "regKey": { "type": "string" },
+        "institutionType": { "type": "string", "enum": ["University", "Polytechnic", "College of Education", "Monotechnic"] },
+        "departmentCode": { "type": "string" },
+        "level": { "type": "string" },
+        "expectedName": { "type": "string" },
+        "registryStatus": { "type": "string", "enum": ["AVAILABLE", "REGISTERED", "BLOCKED"] },
+        "claimedByUid": { "type": "string" },
+        "addedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["regNumber", "regKey", "institutionType", "departmentCode", "level", "registryStatus", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "RegPatternRule": {
+      "title": "School Registration Pattern Rule",
+      "description": "Admin-defined regex pattern rule for verifying university, polytechnic, and COE registration number formats.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string" },
+        "institutionType": { "type": "string", "enum": ["University", "Polytechnic", "College of Education", "Monotechnic"] },
+        "sampleFormat": { "type": "string" },
+        "regexPattern": { "type": "string" },
+        "notes": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolName", "institutionType", "sampleFormat", "regexPattern", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "Registered Student Record",
+      "description": "Student portal account created from a verified registration number or recognized school format.",
+      "type": "object",
+      "properties": {
+        "regNumber": { "type": "string" },
+        "regKey": { "type": "string" },
+        "fullName": { "type": "string" },
+        "departmentCode": { "type": "string" },
+        "institutionType": { "type": "string", "enum": ["University", "Polytechnic", "College of Education", "Monotechnic"] },
+        "institutionName": { "type": "string" },
+        "verificationTier": { "type": "string", "enum": ["OFFICIAL_REGISTRY", "FORMAT_VERIFIED"] },
+        "level": { "type": "string" },
+        "passwordSalt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED"] },
+        "ownerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["regNumber", "regKey", "fullName", "departmentCode", "institutionType", "level", "passwordSalt", "passwordHash", "accountStatus", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Department Update",
+      "description": "Official announcements, news, exam updates, timetable entries, and notices posted by admins.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["ANNOUNCEMENT", "NEWS", "EXAM", "TIMETABLE", "NOTICE"] },
+        "departmentCode": { "type": "string" },
+        "institutionType": { "type": "string" },
+        "level": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "eventDateLabel": { "type": "string" },
+        "venue": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "departmentCode", "institutionType", "level", "pinned", "published", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "DeptPost": {
+      "title": "Department Student Post",
+      "description": "Student discussion post scoped to a single academic department.",
+      "type": "object",
+      "properties": {
+        "departmentCode": { "type": "string" },
+        "institutionType": { "type": "string" },
+        "category": { "type": "string", "enum": ["DISCUSSION", "QUESTION", "NOTE", "EVENT"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRegNumber": { "type": "string" },
+        "authorLevel": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "likeCount": { "type": "integer" },
+        "replyCount": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentCode", "institutionType", "category", "title", "body", "authorUid", "authorName", "authorVerified", "likeCount", "replyCount", "published", "createdAt", "updatedAt"]
+    },
+    "DeptReply": {
+      "title": "Department Post Reply",
+      "description": "Comment/reply on a department student post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "departmentCode": { "type": "string" },
+        "body": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRegNumber": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "departmentCode", "body", "authorUid", "authorName", "authorVerified", "createdAt"]
+    },
+    "DeptChatMessage": {
+      "title": "Department Group Chat Message",
+      "description": "Real-time group chat message shared only within a department room.",
+      "type": "object",
+      "properties": {
+        "departmentCode": { "type": "string" },
+        "text": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRegNumber": { "type": "string" },
+        "senderLevel": { "type": "string" },
+        "senderVerified": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentCode", "text", "senderUid", "senderName", "senderVerified", "published", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserAccount" }, "description": "Private Google-authenticated user profile documents." },
+    "/admins/{userId}": { "schema": { "$ref": "AdminMember" }, "description": "Admin role allowlist." },
+    "/departments/{deptId}": { "schema": { "$ref": "Department" }, "description": "Academic departments directory." },
+    "/reg_registry/{regKey}": { "schema": { "$ref": "RegistryEntry" }, "description": "Official registration numbers list." },
+    "/reg_patterns/{patternId}": { "schema": { "$ref": "RegPatternRule" }, "description": "Custom school registration format regex rules." },
+    "/students/{regKey}": { "schema": { "$ref": "StudentRecord" }, "description": "Registered student accounts." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "Announcement" }, "description": "Admin department updates." },
+    "/dept_posts/{postId}": { "schema": { "$ref": "DeptPost" }, "description": "Student posts strictly scoped by departmentCode." },
+    "/dept_posts/{postId}/replies/{replyId}": { "schema": { "$ref": "DeptReply" }, "description": "Replies under a department post." },
+    "/dept_chat/{messageId}": { "schema": { "$ref": "DeptChatMessage" }, "description": "Real-time group chat messages scoped by departmentCode." }
+  }
+}

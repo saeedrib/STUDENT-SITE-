@@ -1,0 +1,740 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'yahyasaidumodibbo@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidInstitution(value) {
+      return value in ['University', 'Polytechnic', 'College of Education', 'Monotechnic'];
+    }
+
+    function isValidTargetInstitution(value) {
+      return value in ['All Institutions', 'University', 'Polytechnic', 'College of Education', 'Monotechnic'];
+    }
+
+    function isValidAccountStatus(value) {
+      return value in ['ACTIVE', 'BLOCKED'];
+    }
+
+    function isValidRegistryStatus(value) {
+      return value in ['AVAILABLE', 'REGISTERED', 'BLOCKED'];
+    }
+
+    function isValidCategory(value) {
+      return value in ['ANNOUNCEMENT', 'NEWS', 'EXAM', 'TIMETABLE', 'NOTICE'];
+    }
+
+    function isValidPostCategory(value) {
+      return value in ['DISCUSSION', 'QUESTION', 'NOTE', 'EVENT'];
+    }
+
+    function isValidVerificationTier(value) {
+      return value in ['OFFICIAL_REGISTRY', 'FORMAT_VERIFIED'];
+    }
+
+    function optionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             isValidAccountStatus(data.accountStatus) &&
+             optionalString(data, 'linkedRegKey', 40) &&
+             optionalString(data, 'linkedRegNumber', 40) &&
+             optionalString(data, 'studentFullName', 100) &&
+             optionalString(data, 'departmentCode', 16) &&
+             optionalString(data, 'level', 24) &&
+             (!('institutionType' in data) || isValidInstitution(data.institutionType)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             isValidTimestamp(data.grantedAt);
+    }
+
+    function isValidDepartment(data) {
+      return data.code is string && data.code.size() >= 2 && data.code.size() <= 12 &&
+             data.code.matches('^[A-Z0-9_]+$') &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.faculty is string && data.faculty.size() >= 2 && data.faculty.size() <= 80 &&
+             isValidInstitution(data.institutionType) &&
+             data.regPrefix is string && data.regPrefix.size() >= 2 && data.regPrefix.size() <= 24 &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRegistryEntry(data) {
+      return data.regNumber is string && data.regNumber.size() >= 5 && data.regNumber.size() <= 32 &&
+             data.regKey is string && data.regKey.size() >= 5 && data.regKey.size() <= 32 &&
+             data.regKey.matches('^[A-Z0-9_\\-]+$') &&
+             isValidInstitution(data.institutionType) &&
+             data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             data.level is string && data.level.size() >= 2 && data.level.size() <= 24 &&
+             optionalString(data, 'expectedName', 100) &&
+             isValidRegistryStatus(data.registryStatus) &&
+             optionalString(data, 'claimedByUid', 128) &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRegPattern(data) {
+      return data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100 &&
+             isValidInstitution(data.institutionType) &&
+             data.sampleFormat is string && data.sampleFormat.size() >= 3 && data.sampleFormat.size() <= 48 &&
+             data.regexPattern is string && data.regexPattern.size() >= 3 && data.regexPattern.size() <= 160 &&
+             optionalString(data, 'notes', 200) &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentRecord(data) {
+      return data.regNumber is string && data.regNumber.size() >= 5 && data.regNumber.size() <= 32 &&
+             data.regKey is string && data.regKey.size() >= 5 && data.regKey.size() <= 32 &&
+             data.regKey.matches('^[A-Z0-9_\\-]+$') &&
+             optionalString(data, 'jambNumber', 24) &&
+             optionalString(data, 'emailHash', 64) &&
+             data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 100 &&
+             data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             isValidInstitution(data.institutionType) &&
+             optionalString(data, 'institutionName', 120) &&
+             (!('verificationTier' in data) || isValidVerificationTier(data.verificationTier)) &&
+             (!('verifiedBadge' in data) || data.verifiedBadge is bool) &&
+             (!('postCount' in data) || (data.postCount is int && data.postCount >= 0)) &&
+             (!('salesCount' in data) || (data.salesCount is int && data.salesCount >= 0)) &&
+             (!('starCount' in data) || (data.starCount is int && data.starCount >= 0)) &&
+             (!('engagementCount' in data) || (data.engagementCount is int && data.engagementCount >= 0)) &&
+             (!('creatorStage' in data) || (data.creatorStage is int && data.creatorStage >= 0 && data.creatorStage <= 4)) &&
+             (!('monetized' in data) || data.monetized is bool) &&
+             optionalString(data, 'photoBase64', 700000) &&
+             data.level is string && data.level.size() >= 2 && data.level.size() <= 24 &&
+             data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 &&
+             data.passwordHash is string && data.passwordHash.size() == 64 &&
+             isValidAccountStatus(data.accountStatus) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 5 && data.body.size() <= 1500 &&
+             isValidCategory(data.category) &&
+             data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             isValidTargetInstitution(data.institutionType) &&
+             data.level is string && data.level.size() >= 2 && data.level.size() <= 24 &&
+             data.pinned is bool &&
+             data.published is bool &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+             optionalString(data, 'eventDateLabel', 48) &&
+             optionalString(data, 'venue', 80) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeptPost(data) {
+      return data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             isValidInstitution(data.institutionType) &&
+             isValidPostCategory(data.category) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 1500 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+             optionalString(data, 'authorRegNumber', 40) &&
+             optionalString(data, 'authorLevel', 24) &&
+             data.authorVerified is bool &&
+             data.likeCount is int && data.likeCount >= 0 &&
+             (!('likedByUids' in data) || data.likedByUids is list) &&
+             data.replyCount is int && data.replyCount >= 0 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeptReply(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 800 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+             optionalString(data, 'authorRegNumber', 40) &&
+             data.authorVerified is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDeptChat(data) {
+      return data.departmentCode is string && data.departmentCode.size() >= 2 && data.departmentCode.size() <= 12 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 600 &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 100 &&
+             optionalString(data, 'senderRegNumber', 40) &&
+             optionalString(data, 'senderLevel', 24) &&
+             data.senderVerified is bool &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. User accounts (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'linkedRegKey', 'linkedRegNumber', 'studentFullName', 'departmentCode', 'level', 'institutionType', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountStatus', 'linkedRegKey', 'linkedRegNumber', 'studentFullName', 'departmentCode', 'level', 'institutionType', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().email == existing().email &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'linkedRegKey', 'linkedRegNumber', 'studentFullName', 'departmentCode', 'level', 'institutionType', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 2. Admins allowlist
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidAdminMember(incoming()) &&
+                               incoming().keys().hasAll(['userId', 'email', 'grantedAt']) &&
+                               incoming().keys().hasOnly(['userId', 'email', 'grantedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 3. Departments catalog
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(deptId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['code', 'name', 'faculty', 'institutionType', 'regPrefix', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'name', 'faculty', 'institutionType', 'regPrefix', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidDepartment(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(deptId) &&
+                       isValidDepartment(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'faculty', 'institutionType', 'regPrefix', 'active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(deptId);
+    }
+
+    // 4. Official Registration Number Registry
+    match /reg_registry/{regKey} {
+      allow get: if isSignedIn() && isValidId(regKey);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(regKey) &&
+                       incoming().regKey == regKey &&
+                       incoming().addedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['regNumber', 'regKey', 'institutionType', 'departmentCode', 'level', 'registryStatus', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['regNumber', 'regKey', 'institutionType', 'departmentCode', 'level', 'expectedName', 'registryStatus', 'claimedByUid', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidRegistryEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(regKey) &&
+                       isValidRegistryEntry(incoming()) &&
+                       incoming().regKey == existing().regKey &&
+                       incoming().regNumber == existing().regNumber &&
+                       incoming().addedByUid == existing().addedByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['institutionType', 'departmentCode', 'level', 'expectedName', 'registryStatus', 'claimedByUid', 'updatedAt'])) ||
+                         (existing().registryStatus == 'AVAILABLE' &&
+                          incoming().registryStatus == 'REGISTERED' &&
+                          incoming().claimedByUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['registryStatus', 'claimedByUid', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(regKey);
+    }
+
+    // 5. Custom School Registration Format Patterns (ADSU Mubi & other universities)
+    match /reg_patterns/{patternId} {
+      allow get: if isSignedIn() && isValidId(patternId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(patternId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['schoolName', 'institutionType', 'sampleFormat', 'regexPattern', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['schoolName', 'institutionType', 'sampleFormat', 'regexPattern', 'notes', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidRegPattern(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(patternId) &&
+                       isValidRegPattern(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'institutionType', 'sampleFormat', 'regexPattern', 'notes', 'active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(patternId);
+    }
+
+    // 6. Registered Student Accounts (supports Official Registry OR Format-Verified registration)
+    match /students/{regKey} {
+      allow get: if isSignedIn() && isValidId(regKey) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(regKey) &&
+                       incoming().regKey == regKey &&
+                       incoming().keys().hasAll(['regNumber', 'regKey', 'fullName', 'departmentCode', 'institutionType', 'level', 'passwordSalt', 'passwordHash', 'accountStatus', 'ownerUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['regNumber', 'regKey', 'jambNumber', 'emailHash', 'fullName', 'departmentCode', 'institutionType', 'institutionName', 'verificationTier', 'verifiedBadge', 'postCount', 'salesCount', 'starCount', 'engagementCount', 'creatorStage', 'monetized', 'photoBase64', 'level', 'passwordSalt', 'passwordHash', 'accountStatus', 'ownerUid', 'createdAt', 'updatedAt']) &&
+                       isValidStudentRecord(incoming()) && (
+                         isAdmin() || (
+                           incoming().ownerUid == request.auth.uid &&
+                           incoming().accountStatus == 'ACTIVE' &&
+                           (!('verifiedBadge' in incoming()) || incoming().verifiedBadge == false) &&
+                           (!('monetized' in incoming()) || incoming().monetized == false) &&
+                           (!('postCount' in incoming()) || incoming().postCount == 0) &&
+                           (!('salesCount' in incoming()) || incoming().salesCount == 0) &&
+                           (!('starCount' in incoming()) || incoming().starCount == 0) &&
+                           (!('engagementCount' in incoming()) || incoming().engagementCount == 0) &&
+                           (!('creatorStage' in incoming()) || incoming().creatorStage == 0) && (
+                             (exists(/databases/$(database)/documents/reg_registry/$(regKey)) &&
+                              get(/databases/$(database)/documents/reg_registry/$(regKey)).data.registryStatus == 'AVAILABLE') ||
+                             (!exists(/databases/$(database)/documents/reg_registry/$(regKey)) &&
+                              incoming().verificationTier == 'FORMAT_VERIFIED')
+                           )
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidStudentRecord(incoming()) &&
+                       incoming().regKey == existing().regKey &&
+                       incoming().regNumber == existing().regNumber &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'jambNumber', 'emailHash', 'departmentCode', 'institutionType', 'institutionName', 'verificationTier', 'verifiedBadge', 'postCount', 'salesCount', 'starCount', 'engagementCount', 'creatorStage', 'monetized', 'photoBase64', 'level', 'accountStatus', 'passwordSalt', 'passwordHash', 'updatedAt'])) ||
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().ownerUid == existing().ownerUid &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'level', 'photoBase64', 'postCount', 'salesCount', 'starCount', 'engagementCount', 'creatorStage', 'verifiedBadge', 'monetized', 'passwordSalt', 'passwordHash', 'updatedAt']) &&
+                          (!('verifiedBadge' in incoming()) || incoming().verifiedBadge == existing().get('verifiedBadge', false) || ((incoming().get('postCount', 0) >= 100 && incoming().get('starCount', 0) >= 1000) || incoming().get('salesCount', 0) >= 20)) &&
+                          (!('monetized' in incoming()) || incoming().monetized == existing().get('monetized', false) || ((incoming().get('postCount', 0) >= 100 && incoming().get('starCount', 0) >= 1000) || incoming().get('salesCount', 0) >= 20)))
+                       );
+
+      allow delete: if isAdmin() && isValidId(regKey);
+    }
+
+    // 7. Department Official Updates & Announcements
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'body', 'category', 'departmentCode', 'institutionType', 'level', 'pinned', 'published', 'authorUid', 'authorName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'body', 'category', 'departmentCode', 'institutionType', 'level', 'pinned', 'published', 'authorUid', 'authorName', 'eventDateLabel', 'venue', 'createdAt', 'updatedAt']) &&
+                       isValidAnnouncement(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'departmentCode', 'institutionType', 'level', 'pinned', 'published', 'authorName', 'eventDateLabel', 'venue', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // 8. Department-Scoped Student Posts (e.g. English students only query English posts)
+    match /dept_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().published == true &&
+                       incoming().likeCount == 0 &&
+                       incoming().replyCount == 0 &&
+                       incoming().keys().hasAll(['departmentCode', 'institutionType', 'category', 'title', 'body', 'authorUid', 'authorName', 'authorVerified', 'likeCount', 'replyCount', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['departmentCode', 'institutionType', 'category', 'title', 'body', 'authorUid', 'authorName', 'authorRegNumber', 'authorLevel', 'authorVerified', 'likeCount', 'likedByUids', 'replyCount', 'published', 'createdAt', 'updatedAt']) &&
+                       isValidDeptPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidDeptPost(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().departmentCode == existing().departmentCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (existing().authorUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'updatedAt'])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'likedByUids', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorUid == request.auth.uid || isAdmin());
+
+      // Threaded Replies inside a Department Post
+      match /replies/{replyId} {
+        allow get: if isSignedIn() && isValidId(replyId);
+        allow list: if isSignedIn() && resource.data.postId == postId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(replyId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['postId', 'departmentCode', 'body', 'authorUid', 'authorName', 'authorVerified', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'departmentCode', 'body', 'authorUid', 'authorName', 'authorRegNumber', 'authorVerified', 'createdAt']) &&
+                         isValidDeptReply(incoming());
+
+        allow delete: if isSignedIn() && isValidId(replyId) && (existing().authorUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 9. Department-Scoped Real-Time Group Chat
+    match /dept_chat/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().published == true &&
+                       incoming().keys().hasAll(['departmentCode', 'text', 'senderUid', 'senderName', 'senderVerified', 'published', 'createdAt']) &&
+                       incoming().keys().hasOnly(['departmentCode', 'text', 'senderUid', 'senderName', 'senderRegNumber', 'senderLevel', 'senderVerified', 'published', 'createdAt']) &&
+                       isValidDeptChat(incoming());
+
+      allow delete: if isSignedIn() && isValidId(messageId) && (existing().senderUid == request.auth.uid || isAdmin());
+    }
+
+    // 10. Atomic Unique Claim Locks (no PII exposed — get only, no list)
+    match /reg_claims/{regKey} {
+      allow get: if isSignedIn() && isValidId(regKey);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(regKey) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin() && isValidId(regKey);
+    }
+
+    match /jamb_claims/{jambKey} {
+      allow get: if isSignedIn() && isValidId(jambKey);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(jambKey) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin() && isValidId(jambKey);
+    }
+
+    match /email_claims/{emailHash} {
+      allow get: if isSignedIn() && isValidId(emailHash);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(emailHash) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+      allow delete: if isAdmin() && isValidId(emailHash);
+    }
+
+    // 11. Campus Marketplace
+    match /marketplace_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (existing().available == true || existing().sellerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.available == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       incoming().sellerUid == request.auth.uid &&
+                       incoming().available == true &&
+                       incoming().priceNaira is int && incoming().priceNaira >= 0 &&
+                       incoming().category in ['COOKING_GAS', 'PHONES_GADGETS', 'BOOKS_HANDOUTS', 'HOSTEL_FURNITURE', 'SERVICES'] &&
+                       incoming().condition in ['NEW', 'USED'] &&
+                       incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 100 &&
+                       incoming().description is string && incoming().description.size() >= 2 && incoming().description.size() <= 800 &&
+                       incoming().schoolName is string && incoming().schoolName.size() >= 2 && incoming().schoolName.size() <= 120 &&
+                       incoming().sellerName is string && incoming().sellerName.size() >= 2 && incoming().sellerName.size() <= 100 &&
+                       incoming().sellerPhone is string && incoming().sellerPhone.size() >= 7 && incoming().sellerPhone.size() <= 20 &&
+                       incoming().sellerVerified is bool &&
+                       optionalString(incoming(), 'imageBase64', 700000) &&
+                       (!('orderCount' in incoming()) || (incoming().orderCount is int && incoming().orderCount >= 0)) &&
+                       incoming().keys().hasAll(['title', 'description', 'priceNaira', 'category', 'condition', 'schoolName', 'sellerUid', 'sellerName', 'sellerPhone', 'sellerVerified', 'available', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'priceNaira', 'category', 'condition', 'schoolName', 'sellerUid', 'sellerName', 'sellerPhone', 'sellerVerified', 'imageBase64', 'orderCount', 'available', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) && (
+                         ((existing().sellerUid == request.auth.uid || isAdmin()) &&
+                          incoming().sellerUid == existing().sellerUid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priceNaira', 'condition', 'orderCount', 'available', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['orderCount', 'updatedAt']) &&
+                          incoming().orderCount is int && incoming().orderCount >= existing().get('orderCount', 0))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().sellerUid == request.auth.uid || isAdmin());
+    }
+
+    // 12. World Student Feed
+    match /world_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().published == true &&
+                       incoming().likeCount == 0 &&
+                       incoming().commentCount == 0 &&
+                       incoming().body is string && incoming().body.size() >= 2 && incoming().body.size() <= 1500 &&
+                       incoming().authorName is string && incoming().authorName.size() >= 2 && incoming().authorName.size() <= 100 &&
+                       incoming().authorVerified is bool &&
+                       optionalString(incoming(), 'schoolName', 120) &&
+                       optionalString(incoming(), 'departmentCode', 16) &&
+                       optionalString(incoming(), 'authorRegNumber', 40) &&
+                       optionalString(incoming(), 'imageBase64', 700000) &&
+                       optionalString(incoming(), 'videoBase64', 650000) &&
+                       optionalString(incoming(), 'videoUrl', 500) &&
+                       (!('likedByUids' in incoming()) || incoming().likedByUids is list) &&
+                       (!('starCount' in incoming()) || (incoming().starCount is int && incoming().starCount == 0)) &&
+                       (!('starredByUids' in incoming()) || incoming().starredByUids is list) &&
+                       incoming().keys().hasAll(['body', 'authorUid', 'authorName', 'authorVerified', 'likeCount', 'commentCount', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['body', 'schoolName', 'departmentCode', 'authorUid', 'authorName', 'authorRegNumber', 'authorVerified', 'imageBase64', 'videoBase64', 'videoUrl', 'likeCount', 'likedByUids', 'starCount', 'starredByUids', 'commentCount', 'published', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'likedByUids', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['starCount', 'starredByUids', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorUid == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(commentId);
+        allow list: if isSignedIn() && resource.data.postId == postId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(commentId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 600 &&
+                         incoming().authorName is string && incoming().authorName.size() >= 2 && incoming().authorName.size() <= 100 &&
+                         incoming().authorVerified is bool &&
+                         incoming().keys().hasAll(['postId', 'body', 'authorUid', 'authorName', 'authorVerified', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'body', 'authorUid', 'authorName', 'authorVerified', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow delete: if isSignedIn() && isValidId(commentId) && (existing().authorUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 13. Friends Direct Messages (Private between participants)
+    match /dm_conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(convId) &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().participantUids is list &&
+                       incoming().participantUids.size() == 2 &&
+                       incoming().keys().hasAll(['participantUids', 'participantNames', 'lastMessage', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['participantUids', 'participantNames', 'lastMessage', 'updatedAt']) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(convId) &&
+                       request.auth.uid in existing().participantUids &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']);
+
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidId(msgId);
+        allow list: if isSignedIn() && resource.data.conversationId == convId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().conversationId == convId &&
+                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 800 &&
+                         incoming().senderName is string && incoming().senderName.size() >= 2 && incoming().senderName.size() <= 100 &&
+                         incoming().senderVerified is bool &&
+                         incoming().keys().hasAll(['conversationId', 'text', 'senderUid', 'senderName', 'senderVerified', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'text', 'senderUid', 'senderName', 'senderVerified', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow delete: if isSignedIn() && isValidId(msgId) && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 14. Study Groups & Real-Time Group Chat
+    match /study_groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       incoming().creatorUid == request.auth.uid &&
+                       incoming().published == true &&
+                       incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80 &&
+                       optionalString(incoming(), 'description', 300) &&
+                       optionalString(incoming(), 'departmentCode', 16) &&
+                       optionalString(incoming(), 'schoolName', 120) &&
+                       incoming().creatorName is string && incoming().creatorName.size() >= 2 && incoming().creatorName.size() <= 100 &&
+                       incoming().memberCount is int && incoming().memberCount >= 1 &&
+                       incoming().keys().hasAll(['name', 'creatorUid', 'creatorName', 'memberCount', 'published', 'createdAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'departmentCode', 'schoolName', 'creatorUid', 'creatorName', 'memberCount', 'published', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow delete: if isSignedIn() && isValidId(groupId) && (existing().creatorUid == request.auth.uid || isAdmin());
+
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidId(msgId);
+        allow list: if isSignedIn() && resource.data.groupId == groupId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().groupId == groupId &&
+                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 800 &&
+                         incoming().senderName is string && incoming().senderName.size() >= 2 && incoming().senderName.size() <= 100 &&
+                         incoming().senderVerified is bool &&
+                         incoming().keys().hasAll(['groupId', 'text', 'senderUid', 'senderName', 'senderVerified', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupId', 'text', 'senderUid', 'senderName', 'senderVerified', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow delete: if isSignedIn() && isValidId(msgId) && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 15. Past Questions PDF Library
+    match /past_questions/{pqId} {
+      allow get: if isSignedIn() && isValidId(pqId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(pqId) &&
+                       incoming().uploaderUid == request.auth.uid &&
+                       incoming().published == true &&
+                       incoming().courseCode is string && incoming().courseCode.size() >= 2 && incoming().courseCode.size() <= 20 &&
+                       incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120 &&
+                       incoming().pdfUrl is string && incoming().pdfUrl.size() >= 8 && incoming().pdfUrl.size() <= 500 &&
+                       incoming().pdfUrl.matches('^https?://.*') &&
+                       optionalString(incoming(), 'schoolName', 120) &&
+                       optionalString(incoming(), 'departmentCode', 16) &&
+                       optionalString(incoming(), 'level', 24) &&
+                       optionalString(incoming(), 'examYear', 12) &&
+                       incoming().uploaderName is string && incoming().uploaderName.size() >= 2 && incoming().uploaderName.size() <= 100 &&
+                       incoming().keys().hasAll(['courseCode', 'title', 'pdfUrl', 'uploaderUid', 'uploaderName', 'published', 'createdAt']) &&
+                       incoming().keys().hasOnly(['courseCode', 'title', 'schoolName', 'departmentCode', 'level', 'examYear', 'pdfUrl', 'uploaderUid', 'uploaderName', 'published', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow delete: if isSignedIn() && isValidId(pqId) && (existing().uploaderUid == request.auth.uid || isAdmin());
+    }
+
+    // 16. Creator Monetization Withdrawal Requests (submitted to Admin)
+    match /withdrawal_requests/{reqId} {
+      allow get: if isSignedIn() && isValidId(reqId) && (existing().applicantUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.applicantUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reqId) &&
+                       incoming().applicantUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().studentRegKey is string && incoming().studentRegKey.size() >= 5 && incoming().studentRegKey.size() <= 40 &&
+                       incoming().studentName is string && incoming().studentName.size() >= 2 && incoming().studentName.size() <= 100 &&
+                       incoming().regNumber is string && incoming().regNumber.size() >= 5 && incoming().regNumber.size() <= 40 &&
+                       optionalString(incoming(), 'schoolName', 120) &&
+                       incoming().bankName is string && incoming().bankName.size() >= 2 && incoming().bankName.size() <= 80 &&
+                       incoming().accountNumber is string && incoming().accountNumber.size() >= 8 && incoming().accountNumber.size() <= 20 &&
+                       incoming().accountName is string && incoming().accountName.size() >= 2 && incoming().accountName.size() <= 100 &&
+                       incoming().starsAmount is int && incoming().starsAmount >= 1000 &&
+                       incoming().amountNaira is int && incoming().amountNaira >= 1000 &&
+                       optionalString(incoming(), 'adminNote', 300) &&
+                       incoming().keys().hasAll(['applicantUid', 'studentRegKey', 'studentName', 'regNumber', 'bankName', 'accountNumber', 'accountName', 'starsAmount', 'amountNaira', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['applicantUid', 'studentRegKey', 'studentName', 'regNumber', 'schoolName', 'bankName', 'accountNumber', 'accountName', 'starsAmount', 'amountNaira', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isAdmin() &&
+                       isValidId(reqId) &&
+                       incoming().applicantUid == existing().applicantUid &&
+                       incoming().status in ['PENDING', 'APPROVED', 'PAID', 'REJECTED'] &&
+                       optionalString(incoming(), 'adminNote', 300) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reqId);
+    }
+  }
+}
